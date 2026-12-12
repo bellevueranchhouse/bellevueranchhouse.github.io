@@ -1,7 +1,28 @@
 # Site update notes
 
-Last reviewed: **September 26, 2026**. This file records content decisions and
-source material for future website updates.
+Last reviewed **December 12, 2026**. These notes record the sources and
+decisions behind the student housing pages.
+
+## December 12 student questions
+
+- The existing FAQ and pricing pages specify single occupancy and a standard
+  one-year lease. The landlord confirms availability, exact dates, deposit,
+  screening costs, furnishings, household size, and parking.
+- The [UC Merced housing FAQ](https://housing.ucmerced.edu/node/123) explains
+  that first- and second-year students have no general campus residency
+  requirement. Individual programs and scholarships may have one. Check
+  [housing guarantee conditions](https://housing.ucmerced.edu/fallhousing)
+  before advising a student to move off campus.
+- [CatTracks boarding policies](https://taps.ucmerced.edu/transportation/policies)
+  call for a valid, readable CatCard. The site links to current schedules and
+  the [live bus tracker](https://cattracks.transloc.com/routes) alongside the
+  Fall 2026 weekday examples below. Recheck these sources each semester.
+- Walking, biking and driving links use 376 Hearst Dr as the origin. Only the
+  driving option carries a time estimate. The other routes depend on the
+  destination and current conditions.
+- The legacy paper application requests identification numbers. Both download
+  pages direct students to arrange a secure handoff with the landlord. The
+  online application and contact drafts do not request those numbers.
 
 ## Property and pricing
 
@@ -93,7 +114,7 @@ For future changes, consult [UC Merced's official routes and schedules](https://
 and the [live CatTracks map](https://cattracks.transloc.com/). Refresh the source
 snapshots and review date when a new semester schedule is published.
 
-## Files updated and maintenance workflow
+## September 26 commute updates and maintenance workflow
 
 - `about.html`: corrected map, accessible text, six-minute drive, both stops,
   expanded route coverage, full-size map link, and timetable explanation.

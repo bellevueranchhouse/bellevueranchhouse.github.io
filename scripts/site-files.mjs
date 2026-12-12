@@ -15,11 +15,47 @@ export const pages = [
   "docs/index.html",
 ];
 
-// Every URL an element can load: plain attributes plus each srcset candidate.
+const roomPrices = [500, 750];
+const pricePages = new Set([
+  "index.html",
+  "pricing.html",
+  "faqs.html",
+  "contact.html",
+  "apply.html",
+  "docs/index.html",
+]);
+
+function validatePrices(page, html) {
+  const body = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+  for (const amount of roomPrices) {
+    assert.ok(body.includes("$" + amount), `${page}: missing $${amount} monthly rent`);
+  }
+  if (page === "pricing.html") {
+    const totals = [...body.matchAll(/<output\b[^>]*data-base="(\d+)"[^>]*>\s*\$(\d+)/g)];
+    assert.deepEqual(
+      totals.map(([, base]) => Number(base)),
+      roomPrices,
+      "Calculator base rents",
+    );
+    assert.deepEqual(
+      totals.map(([, , shown]) => Number(shown)),
+      roomPrices,
+      "Calculator initial totals",
+    );
+  }
+  if (page === "index.html") {
+    const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    assert.deepEqual(
+      data.makesOffer.map((entry) => entry.priceSpecification.price),
+      roomPrices,
+      "Structured room prices",
+    );
+  }
+}
+
+// Every URL an element can load, including the responsive image candidates.
 const references = (html) => [
-  ...[...html.matchAll(/\b(href|src|poster|data-gallery-src)="([^"]+)"/g)].map(
-    ([, attribute, raw]) => [attribute, raw],
-  ),
+  ...[...html.matchAll(/\b(href|src|poster)="([^"]+)"/g)].map(([, attribute, raw]) => [attribute, raw]),
   ...[...html.matchAll(/\bsrcset="([^"]+)"/g)].flatMap(([, list]) =>
     list.split(",").map((candidate) => ["srcset", candidate.trim().split(/\s+/)[0]]),
   ),
@@ -29,17 +65,16 @@ const references = (html) => [
 // media cannot accidentally end up in the deployable output.
 export async function validateSite() {
   const files = new Set(pages);
+  const targets = new Map();
+  const fragments = [];
   for (const page of pages) {
     const html = await readFile(page, "utf8");
-    assert.equal(
-      (html.match(/<h1[\s>]/g) || []).length,
-      1,
-      `${page}: expected one primary heading`,
-    );
+    assert.equal((html.match(/<h1[\s>]/g) || []).length, 1, `${page}: expected one primary heading`);
     assert.match(html, /<html lang="en">/, `${page}: missing page language`);
     assert.match(html, /name="viewport"/, `${page}: missing mobile viewport`);
     const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
     assert.equal(new Set(ids).size, ids.length, `${page}: duplicate IDs`);
+    targets.set(page, new Set(ids));
     assert.match(html, /property="og:image"/, `${page}: missing social image`);
     assert.match(
       html,
@@ -50,10 +85,7 @@ export async function validateSite() {
       if (/^(?:https?:|mailto:|tel:|data:)/.test(raw)) continue;
       const [pathname, fragment] = raw.split("#");
       if (!pathname && fragment) {
-        assert.ok(
-          ids.includes(fragment),
-          `${page}: missing fragment ${fragment}`,
-        );
+        assert.ok(ids.includes(fragment), `${page}: missing fragment ${fragment}`);
         continue;
       }
       let asset = path.normalize(
@@ -64,23 +96,35 @@ export async function validateSite() {
       );
       if (asset.startsWith("/")) asset = asset.slice(1);
       if (asset === "" || asset.endsWith("/")) asset = path.join(asset, "index.html");
-      assert.ok(
-        !asset.startsWith(".."),
-        `${page}: reference outside public root`,
-      );
+      assert.ok(!asset.startsWith(".."), `${page}: reference outside public root`);
       await access(asset).catch(() => {
         throw new Error(`${page}: missing ${attribute}="${raw}"`);
       });
+      if (fragment) fragments.push({ page, asset, fragment });
       files.add(asset);
     }
     assert.doesNotMatch(html, /\$(?:550|800)\b/, `${page}: stale room price`);
+    if (pricePages.has(page)) validatePrices(page, html);
+  }
+  // Check references to other pages and symbols in the shared SVG sprite.
+  const sprite = await readFile("img/icons.svg", "utf8");
+  targets.set("img/icons.svg", new Set([...sprite.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => id)));
+  for (const { page, asset, fragment } of fragments) {
+    assert.ok(targets.get(asset)?.has(fragment), `${page}: missing ${asset}#${fragment}`);
+  }
+  const css = await readFile("css/site.css", "utf8");
+  for (const [, url] of css.matchAll(/url\(["']?([^)"']+)["']?\)/g)) {
+    const asset = path.join("css", url.split(/[?#]/)[0]);
+    assert.ok(!asset.startsWith(".."), "Stylesheet reference outside public root");
+    files.add(asset);
   }
   const application = await readFile("apply.html", "utf8");
+  assert.match(application, /action="https:\/\/formsubmit\.co\/bellevueranchhouse@gmail\.com"/);
+  assert.match(application, /method="POST"/);
   assert.match(
     application,
-    /action="https:\/\/formsubmit\.co\/bellevueranchhouse@gmail\.com"/,
+    /name="_next"\s+value="https:\/\/www\.bellevueranchhouse\.com\/apply-success\.html"/,
   );
-  assert.match(application, /method="POST"/);
   for (const name of [
     "_subject",
     "_template",
@@ -89,24 +133,29 @@ export async function validateSite() {
     "room_preference",
     "move_in_date",
     "first_name",
+    "middle_name",
     "last_name",
+    "dob",
     "email",
     "phone",
+    "current_address",
+    "school",
+    "student_status",
+    "major_program",
+    "employment_status",
     "cosigner_name",
+    "cosigner_email",
+    "cosigner_phone",
+    "relationship",
+    "emergency_name",
+    "emergency_phone",
+    "additional_notes",
     "certify",
   ]) {
-    assert.ok(
-      application.includes(`name="${name}"`),
-      `Application missing ${name}`,
-    );
+    assert.ok(application.includes(`name="${name}"`), `Application missing ${name}`);
   }
-  for (const [, id] of application.matchAll(
-    /<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g,
-  )) {
-    assert.ok(
-      application.includes(`for="${id}"`),
-      `Application field ${id} needs a label`,
-    );
+  for (const [, id] of application.matchAll(/<(?:input|select|textarea)\b[^>]*\bid="([^"]+)"/g)) {
+    assert.ok(application.includes(`for="${id}"`), `Application field ${id} needs a label`);
   }
   assert.match(application, /Regular Bedroom \(\$500/);
   assert.match(application, /Master Bedroom \(\$750/);
@@ -116,10 +165,12 @@ export async function validateSite() {
     "robots.txt",
     "sitemap.xml",
     "img/social-card.jpg",
+    "fonts/dm-sans-OFL.txt",
+    "fonts/dm-serif-OFL.txt",
+    "img/lucide-LICENSE.txt",
   ])
     files.add(file);
-  console.log(
-    `Validated ${pages.length} pages, application fields, prices, and ${files.size} public files.`,
-  );
+  await Promise.all([...files].map((file) => access(file)));
+  console.log(`Validated ${pages.length} pages, application fields, prices, and ${files.size} public files.`);
   return files;
 }
